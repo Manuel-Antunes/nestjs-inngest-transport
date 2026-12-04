@@ -19,7 +19,6 @@ const expectedExports = [
   'InngestClientProxy',
   'InngestContext',
   'InngestEvent',
-  'InngestEventPattern',
   'InngestEventsMap',
   'InngestExceptionFilter',
   'InngestFunctions',

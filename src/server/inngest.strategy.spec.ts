@@ -4,14 +4,17 @@ import { of, throwError } from 'rxjs';
 import { FakeInngest } from '../testing/fake-inngest';
 import type { InngestContext } from './inngest.context';
 import { InngestEventsMap, InngestStatus } from './inngest.events';
+import type { InngestStrategyOptions } from './inngest.strategy';
 import { InngestStrategy } from './inngest.strategy';
 
 const handlerOf = (
   implementation: (data: unknown, context: InngestContext) => unknown,
 ): MessageHandler => implementation as unknown as MessageHandler;
 
-const strategyOver = (inngest = new FakeInngest()) =>
-  new InngestStrategy({ inngest: inngest.asClient() });
+const strategyOver = (
+  inngest = new FakeInngest(),
+  options: Omit<InngestStrategyOptions, 'inngest'> = {},
+) => new InngestStrategy({ inngest: inngest.asClient(), ...options });
 
 const fastifyAdapter = (register = vi.fn()) => ({
   getType: () => 'fastify',
@@ -166,14 +169,15 @@ describe('InngestStrategy', () => {
       );
     });
 
-    it('creates the functions, with their pattern extras, and mounts them on the host', async () => {
+    it('creates the functions, with their pattern configuration, and mounts them on the host', async () => {
       const inngest = new FakeInngest();
-      const strategy = strategyOver(inngest);
+      const strategy = strategyOver(inngest, {
+        patterns: { 'orders.placed': { retries: 1 } },
+      });
       strategy.addHandler(
         'orders.placed',
         handlerOf(() => undefined),
         true,
-        { inngest: { retries: 1 } },
       );
       const register = vi.fn();
       strategy.setHttpAdapter(fastifyAdapter(register) as never);
@@ -194,6 +198,26 @@ describe('InngestStrategy', () => {
       expect(strategy.unwrap()).toMatchObject({
         platform: 'fastify',
         triggers: new Map([['orders.placed', ['orders.placed']]]),
+      });
+    });
+
+    it('binds an object pattern for its event, and makes the rest its configuration', async () => {
+      const inngest = new FakeInngest();
+      const strategy = strategyOver(inngest);
+      strategy.addHandler(
+        { event: 'orders.paid', id: 'charge-order', retries: 2 },
+        handlerOf(() => undefined),
+        true,
+      );
+      strategy.setHttpAdapter(fastifyAdapter() as never);
+
+      await strategy.listen(() => undefined);
+
+      expect([...strategy.getHandlers().keys()]).toEqual(['orders.paid']);
+      expect(inngest.created[0].config).toMatchObject({
+        id: 'charge-order',
+        retries: 2,
+        triggers: [{ event: 'orders.paid' }],
       });
     });
 

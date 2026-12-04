@@ -34,9 +34,9 @@ server to mount on; use a hybrid application.
 ## `'orders.#' stands for no event name … nothing will ever trigger this handler`
 
 The pattern has a wildcard the default resolver cannot spell out, or every name it stands for was
-claimed by a more specific pattern. Give the strategy a
-[trigger resolver](../guides/patterns-and-triggers.mdx#wildcards-your-own-resolver), or bind literal
-names.
+claimed by a more specific pattern. Say what it stands for —
+[`patterns: { 'orders.#': { triggers: [...] } }`](../guides/patterns-and-triggers.mdx#wildcards-say-what-they-stand-for)
+or a trigger resolver on the strategy — or bind literal names.
 
 ## `… Inngest takes at most 10 triggers on one function`
 
@@ -45,7 +45,7 @@ A resolver answered more than ten names for one pattern. Split it into several p
 ## `… would both create the Inngest function '…'`
 
 Two patterns derive the same function id. Give one of them an `id`:
-`@InngestEventPattern(pattern, { id })`.
+`patterns: { [pattern]: { id } }` on the strategy.
 
 ## A `NonRetriableError` is retried, and the run's error says "Internal server error"
 
@@ -54,7 +54,7 @@ Nest's default exception filter replaced the error. Apply
 
 ## `Unable to resolve signature of method decorator when called as an expression`
 
-NestJS 12's `@EventPattern` with a typed `@Ctx()` parameter. Use `@InngestEventPattern`, or
+NestJS 12's `@EventPattern` with a typed `@Ctx()` parameter. Use
 `@EventPattern<string>(pattern)` — see [Receiving events](../guides/receiving-events.mdx#declaring-a-handler).
 
 ## `context.getPattern is not a function`

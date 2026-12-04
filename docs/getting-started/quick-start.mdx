@@ -30,17 +30,13 @@ that a call really comes from Inngest) from the environment. See [Deployment](..
 
 ```ts title="src/orders.handler.ts"
 import { Controller, UseFilters } from '@nestjs/common';
-import { Ctx, Payload } from '@nestjs/microservices';
-import {
-  InngestContext,
-  InngestEventPattern,
-  InngestExceptionFilter,
-} from 'nestjs-inngest-transport';
+import { Ctx, EventPattern, Payload } from '@nestjs/microservices';
+import { InngestContext, InngestExceptionFilter } from 'nestjs-inngest-transport';
 
 @Controller()
 @UseFilters(InngestExceptionFilter)
 export class OrdersHandler {
-  @InngestEventPattern('orders.placed')
+  @EventPattern<string>('orders.placed')
   async placed(@Payload() order: { id: string }, @Ctx() context: InngestContext) {
     const step = context.getStep();
     const invoice = await step.run('create-invoice', () => ({ number: `INV-${order.id}` }));

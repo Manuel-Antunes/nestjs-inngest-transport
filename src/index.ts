@@ -4,7 +4,6 @@ export * from './server/inngest.context';
 export * from './server/inngest.events';
 export * from './server/inngest.strategy';
 export * from './server/inngest.transport';
-export * from './server/inngest-event-pattern.decorator';
 export * from './server/inngest-exception.filter';
 export * from './server/inngest-functions';
 export * from './server/inngest-listeners';

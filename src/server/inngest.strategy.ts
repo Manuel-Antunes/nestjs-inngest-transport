@@ -4,6 +4,7 @@ import type {
   ConsumerDeserializer,
   ConsumerSerializer,
   CustomTransportStrategy,
+  MessageHandler,
   TransportId,
 } from '@nestjs/microservices';
 import { Server } from '@nestjs/microservices';
@@ -17,7 +18,8 @@ import { InngestEventsMap, InngestStatus } from './inngest.events';
 import { INNGEST_TRANSPORT } from './inngest.transport';
 import type {
   InngestFunctionConfig,
-  InngestPatternExtras,
+  InngestPattern,
+  InngestPatternConfig,
 } from './inngest-functions';
 import { InngestFunctions } from './inngest-functions';
 import { InngestListeners } from './inngest-listeners';
@@ -56,17 +58,32 @@ export interface InngestStrategyOptions {
   readonly triggers?: InngestTriggerResolver;
   /**
    * How many times Inngest retries a failed run — every function's `retries`. Left out, Inngest's
-   * default (4). A single function's `@EventPattern` extras override it.
+   * default (4). A pattern's own `retries` in {@link patterns} overrides it.
    */
   readonly retries?: number;
   /**
    * **Every function's configuration** — concurrency, throttling, timeouts, … — or a function of the
-   * pattern that answers it. A single function's `@EventPattern(pattern, { inngest: { … } })` is
-   * merged over it.
+   * pattern that answers it. A pattern's own entry in {@link patterns} is merged over it.
    */
   readonly functionConfig?:
     | InngestFunctionConfig
     | ((pattern: string) => InngestFunctionConfig | undefined);
+  /**
+   * **Each `@EventPattern`'s own function**, keyed by the pattern as the controller declared it: its
+   * configuration, and — for a pattern that is not a literal event name — the `triggers` it stands
+   * for. The handler keeps Nest's plain decorator; everything Inngest-specific lives here.
+   *
+   * ```ts
+   * patterns: {
+   *   'orders.paid': { id: 'charge-order', concurrency: { limit: 1 }, retries: 2 },
+   *   'orders.#': { triggers: ['orders.placed', 'orders.shipped'] },
+   * }
+   * ```
+   *
+   * A handler can also carry its configuration as an object pattern — see {@link InngestPattern} —
+   * and an entry here is merged over it.
+   */
+  readonly patterns?: Readonly<Record<string, InngestPatternConfig>>;
   /**
    * **How an Inngest event becomes a packet.** It is handed the event and `{ channel }`, the pattern
    * the function was bound for. Left out, Nest's own `IncomingRequestDeserializer` applies and a
@@ -123,6 +140,7 @@ export class InngestStrategy
   private readonly serveOrigin?: string;
   private readonly functions: InngestFunctions;
   private readonly listeners = new InngestListeners();
+  private readonly inline = new Map<string, InngestPatternConfig>();
 
   private httpAdapter?: HttpServer;
   private platform?: InngestHttpPlatform;
@@ -144,12 +162,29 @@ export class InngestStrategy
       (pattern, event, step, runId, attempt, events) =>
         this.handleMessage(pattern, event, step, runId, attempt, events),
       this.logger,
-      (pattern) =>
-        (this.getHandlerByPattern(pattern)?.extras as InngestPatternExtras)
-          ?.inngest,
+      (pattern) => this.inline.get(pattern),
     );
     this.initializeSerializer(options);
     this.initializeDeserializer(options);
+  }
+
+  /**
+   * Binds a handler, as every Nest server does. An {@link InngestPattern} object is bound for its
+   * `event`, and the rest of it is kept as that pattern's configuration.
+   */
+  override addHandler(
+    pattern: unknown,
+    callback: MessageHandler,
+    isEventHandler?: boolean,
+    extras?: Record<string, unknown>,
+  ): void {
+    if (!InngestStrategy.isInngestPattern(pattern)) {
+      super.addHandler(pattern, callback, isEventHandler, extras);
+      return;
+    }
+    const { event, ...config } = pattern;
+    this.inline.set(event, config);
+    super.addHandler(event, callback, isEventHandler, extras);
   }
 
   /** For a host that builds the strategy before it has an adapter to give it. */
@@ -277,6 +312,14 @@ export class InngestStrategy
         });
       });
     });
+  }
+
+  private static isInngestPattern(pattern: unknown): pattern is InngestPattern {
+    return (
+      typeof pattern === 'object' &&
+      pattern !== null &&
+      typeof (pattern as { event?: unknown }).event === 'string'
+    );
   }
 
   /**

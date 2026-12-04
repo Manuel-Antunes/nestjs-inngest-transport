@@ -18,10 +18,10 @@ import { NonRetriableError, RetryAfterError } from 'inngest';
 import type { Observable } from 'rxjs';
 import { map } from 'rxjs';
 
-import type { InngestPatternExtras } from '../../src';
+import type { InngestPattern } from '../../src';
 import {
+  INNGEST_TRANSPORT,
   InngestContext,
-  InngestEventPattern,
   InngestExceptionFilter,
 } from '../../src';
 
@@ -89,7 +89,7 @@ class StampAnswer implements NestInterceptor {
 export class OrdersHandler {
   constructor(private readonly deliveries: Deliveries) {}
 
-  @InngestEventPattern('orders.placed.*')
+  @EventPattern<string>('orders.placed.*', INNGEST_TRANSPORT)
   @UseGuards(RefuseBlockedCustomers)
   @UseInterceptors(StampAnswer)
   placed(
@@ -100,9 +100,7 @@ export class OrdersHandler {
     return { accepted: order.id };
   }
 
-  @EventPattern<string>('orders.paid', {
-    inngest: { id: 'charge-order', concurrency: { limit: 1 }, retries: 2 },
-  } satisfies InngestPatternExtras)
+  @EventPattern<string>('orders.paid')
   async paid(@Payload() order: { id: string }, @Ctx() context: InngestContext) {
     this.deliveries.record(order, context);
     const step = context.getStep();
@@ -117,7 +115,7 @@ export class OrdersHandler {
     return receipt;
   }
 
-  @InngestEventPattern('orders.flaky')
+  @EventPattern<string>('orders.flaky', INNGEST_TRANSPORT)
   flaky(
     @Payload() order: { failUntil: number },
     @Ctx() context: InngestContext,
@@ -129,7 +127,7 @@ export class OrdersHandler {
     return 'recovered';
   }
 
-  @InngestEventPattern('orders.unfiltered-refusal')
+  @EventPattern<string>('orders.unfiltered-refusal', INNGEST_TRANSPORT)
   unfilteredRefusal(@Payload() order: unknown, @Ctx() context: InngestContext) {
     this.deliveries.record(order, context);
     throw new NonRetriableError('this order can never be shipped');
@@ -141,13 +139,16 @@ export class OrdersHandler {
 export class FilteredOrdersHandler {
   constructor(private readonly deliveries: Deliveries) {}
 
-  @InngestEventPattern('orders.refused')
+  @EventPattern<string>('orders.refused', INNGEST_TRANSPORT)
   refused(@Payload() order: unknown, @Ctx() context: InngestContext) {
     this.deliveries.record(order, context);
     throw new NonRetriableError('this order can never be shipped');
   }
 
-  @InngestEventPattern('orders.later', { retries: 3 })
+  @EventPattern<InngestPattern>(
+    { event: 'orders.later', retries: 3 },
+    INNGEST_TRANSPORT,
+  )
   later(@Payload() order: unknown, @Ctx() context: InngestContext) {
     this.deliveries.record(order, context);
     if (context.getAttempt() === 0) {

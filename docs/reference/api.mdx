@@ -29,13 +29,8 @@ new InngestStrategy(options: InngestStrategyOptions)
 | `handleMessage(pattern, event, step, runId, attempt, events?)` | one invocation; what a function calls |
 
 `InngestStrategyOptions`: `inngest`, `httpAdapter?`, `servePath?`, `serveOrigin?`, `triggers?`,
-`retries?`, `functionConfig?`, `deserializer?`, `serializer?` — see
+`retries?`, `functionConfig?`, `patterns?`, `deserializer?`, `serializer?` — see
 [Receiving events](../guides/receiving-events.mdx#options).
-
-## `@InngestEventPattern(pattern, config?)`
-
-`@EventPattern` for this transport: binds the handler to `INNGEST_TRANSPORT` and puts `config` (an
-`InngestFunctionConfig`) in its extras. See [Receiving events](../guides/receiving-events.mdx#declaring-a-handler).
 
 ## `INNGEST_TRANSPORT`
 
@@ -103,7 +98,8 @@ new InngestRecordBuilder(data)
 | type | |
 |---|---|
 | `InngestFunctionConfig` | Inngest's function options without `triggers` and `onFailure` |
-| `InngestPatternExtras` | `{ inngest?: InngestFunctionConfig }` — the `@EventPattern` extras `@InngestEventPattern` writes |
+| `InngestPatternConfig` | `InngestFunctionConfig & { triggers?: string[] }` — one entry of the strategy's `patterns` |
+| `InngestPattern` | `InngestPatternConfig & { event: string }` — an object pattern: `@EventPattern<InngestPattern>({ event, … })` |
 | `InngestRecordOptions`, `InngestRecord<T>` | what a record carries |
 | `InngestOutgoingEvent` | what a custom serializer may answer |
 | `InngestStepTools` | Inngest's step tools |

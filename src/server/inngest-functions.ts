@@ -16,15 +16,34 @@ export type InngestFunctionConfig = Partial<
 >;
 
 /**
- * **What an `@EventPattern` can say about the function it becomes**, in its `extras`:
+ * **What one pattern's function is**, set in the strategy's `patterns` so the handler keeps a plain
+ * `@EventPattern`: the function's configuration, and the event names the pattern stands for.
  *
  * ```ts
- * @EventPattern('orders.placed', { inngest: { concurrency: { limit: 5 }, retries: 2 } })
+ * patterns: {
+ *   'orders.paid': { id: 'charge-order', concurrency: { limit: 1 }, retries: 2 },
+ *   'orders.#': { triggers: ['orders.placed', 'orders.shipped'] },
+ * }
  * ```
  */
-export interface InngestPatternExtras {
-  readonly inngest?: InngestFunctionConfig;
-}
+export type InngestPatternConfig = InngestFunctionConfig & {
+  /** The event names the pattern stands for; the strategy's `triggers` resolver when left out. */
+  readonly triggers?: readonly string[];
+};
+
+/**
+ * **An object pattern**, for when the configuration has to sit on the handler — the way other Nest
+ * transports take an object as a pattern. The handler is bound for `event`, and the rest is that
+ * pattern's configuration, under the strategy's own `patterns` entry for it, which is preferred.
+ *
+ * ```ts
+ * @EventPattern<InngestPattern>({ event: 'orders.paid', concurrency: { limit: 1 } })
+ * ```
+ */
+export type InngestPattern = InngestPatternConfig & {
+  /** The pattern the handler is bound for, as a string pattern would be. */
+  readonly event: string;
+};
 
 /** What one run of a function does: the handler the pattern was bound for, given what Inngest brought. */
 export type InngestRun = (
@@ -48,6 +67,8 @@ export interface InngestFunctionsOptions {
   readonly functionConfig?:
     | InngestFunctionConfig
     | ((pattern: string) => InngestFunctionConfig | undefined);
+  /** Each pattern's own function — merged over `functionConfig`, and its triggers over the resolver's. */
+  readonly patterns?: Readonly<Record<string, InngestPatternConfig>>;
 }
 
 /**
@@ -66,15 +87,15 @@ export class InngestFunctions {
    * @param options The client, the trigger resolver and the functions' configuration.
    * @param run What a run does.
    * @param logger Where a binding with no triggers is warned about.
-   * @param extrasOf The configuration a binding's own `@EventPattern` extras ask for.
+   * @param inlineOf The configuration a binding's object pattern carried.
    */
   constructor(
     private readonly options: InngestFunctionsOptions,
     private readonly run: InngestRun,
     private readonly logger: Logger,
-    private readonly extrasOf: (
+    private readonly inlineOf: (
       pattern: string,
-    ) => InngestFunctionConfig | undefined = () => undefined,
+    ) => InngestPatternConfig | undefined = () => undefined,
   ) {}
 
   /** How many functions were created. */
@@ -104,10 +125,10 @@ export class InngestFunctions {
    * bindings would create functions with the same id.
    */
   create(patterns: readonly string[]): void {
-    const claimed = InngestTriggers.claim(
-      patterns,
-      this.options.triggers ?? InngestTriggers.literal,
-    );
+    const resolve = this.options.triggers ?? InngestTriggers.literal;
+    const claimed = InngestTriggers.claim(patterns, (pattern) => [
+      ...(this.patternConfigOf(pattern).triggers ?? resolve(pattern)),
+    ]);
     const ids = new Map<string, string>();
     for (const [pattern, triggers] of claimed) {
       if (triggers.length === 0) {
@@ -129,7 +150,7 @@ export class InngestFunctions {
       if (taken) {
         throw new Error(
           `'${taken}' and '${pattern}' would both create the Inngest function '${String(config.id)}'. ` +
-            'Give one of them an id of its own: `@EventPattern(pattern, { inngest: { id } })`.',
+            'Give one of them an id of its own: `patterns: { [pattern]: { id } }` on the strategy.',
         );
       }
       ids.set(String(config.id), pattern);
@@ -169,9 +190,17 @@ export class InngestFunctions {
         ? {}
         : { retries: this.options.retries }),
       ...(shared ?? {}),
-      ...(this.extrasOf(pattern) ?? {}),
+      ...this.patternConfigOf(pattern),
       triggers: triggers.map((event) => ({ event })),
     } as InngestFunctionConfig & { triggers: { event: string }[] };
+  }
+
+  /** The pattern's own configuration: its object pattern's, under the strategy's `patterns` entry. */
+  private patternConfigOf(pattern: string): InngestPatternConfig {
+    return {
+      ...(this.inlineOf(pattern) ?? {}),
+      ...(this.options.patterns?.[pattern] ?? {}),
+    };
   }
 
   private functionFor(

@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 const HANDLER = `@Controller()
 @UseFilters(InngestExceptionFilter)
 export class OrdersHandler {
-  @InngestEventPattern('orders.placed', { concurrency: { limit: 5 } })
+  @EventPattern<string>('orders.placed')
   async place(@Payload() order: Order, @Ctx() context: InngestContext) {
     const step = context.getStep();
     await step.run('reserve-stock', () => this.stock.reserve(order));
@@ -20,7 +20,11 @@ export class OrdersHandler {
 
 const BOOTSTRAP = `const app = await NestFactory.create(AppModule);
 app.connectMicroservice({
-  strategy: new InngestStrategy({ inngest, httpAdapter: app.getHttpAdapter() }),
+  strategy: new InngestStrategy({
+    inngest,
+    httpAdapter: app.getHttpAdapter(),
+    patterns: { 'orders.placed': { concurrency: { limit: 5 } } },
+  }),
 });
 await app.startAllMicroservices();
 await app.listen(3000);

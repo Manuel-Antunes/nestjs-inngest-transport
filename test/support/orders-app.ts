@@ -47,6 +47,13 @@ export class OrdersApp {
     const strategy = new InngestStrategy({
       inngest,
       httpAdapter: app.getHttpAdapter(),
+      patterns: {
+        'orders.paid': {
+          id: 'charge-order',
+          concurrency: { limit: 1 },
+          retries: 2,
+        },
+      },
       ...options.strategy,
     });
     app.connectMicroservice<MicroserviceOptions>({ strategy });

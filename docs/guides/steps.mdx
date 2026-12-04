@@ -10,7 +10,7 @@ A handler can use every one of Inngest's [step tools](https://www.inngest.com/do
 through `context.getStep()`:
 
 ```ts
-@InngestEventPattern('orders.placed')
+@EventPattern<string>('orders.placed')
 async placed(@Payload() order: Order, @Ctx() context: InngestContext) {
   const step = context.getStep();
 

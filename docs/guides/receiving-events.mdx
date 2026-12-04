@@ -31,31 +31,29 @@ await app.listen(3000);
 | `triggers` | `InngestTriggers.literal` | how a pattern becomes event names — see [Patterns and triggers](./patterns-and-triggers.mdx) |
 | `retries` | Inngest's (4) | every function's `retries` |
 | `functionConfig` | — | every function's configuration, or a function of the pattern — see [Function configuration](./function-configuration.mdx) |
+| `patterns` | — | each pattern's own configuration and `triggers`, keyed by pattern — see [Function configuration](./function-configuration.mdx#for-one-pattern) |
 | `deserializer` | Nest's `IncomingRequestDeserializer` | how an Inngest event becomes the handler's payload |
 | `serializer` | Nest's `IdentitySerializer` | how the handler's answer becomes the run's output |
 
 ## Declaring a handler
 
 ```ts
-@InngestEventPattern('orders.placed')
+@EventPattern<string>('orders.placed')
 handle(@Payload() order: Order, @Ctx() context: InngestContext) {}
 ```
 
-`@InngestEventPattern(pattern, config?)` is Nest's `@EventPattern` for this transport. Nest's own
-decorator works as well — `@EventPattern('orders.placed')` — and the difference is in three details:
+Nest's own `@EventPattern`, nothing else: what Inngest needs to know about the function —
+concurrency, retries, the triggers a wildcard stands for — is set on the strategy, in `patterns`.
 
-| | `@InngestEventPattern(p, config)` | `@EventPattern(p, { inngest: config })` |
-|---|---|---|
-| function configuration | type-checked against Inngest's types | `satisfies InngestPatternExtras` to check it |
-| in a hybrid app with other transports | bound to Inngest alone | given to every transport |
-| a typed `@Ctx()` on NestJS 12 | fine | needs `@EventPattern<string>(…)`, see below |
+In a hybrid application with other transports, bind the handler to Inngest alone as on any
+transport: `@EventPattern<string>('orders.placed', INNGEST_TRANSPORT)`.
 
 :::note NestJS 12 and a typed `@Ctx()`
 
 NestJS 12 types `@EventPattern` so that the handler's extra parameters are `unknown`; under
 `strictFunctionTypes`, a handler declaring `@Ctx() context: InngestContext` then fails with
-*Unable to resolve signature of method decorator*. `@InngestEventPattern` is not affected. With Nest's
-decorator, pass the type argument: `@EventPattern<string>('orders.placed')`.
+*Unable to resolve signature of method decorator*. Pass the type argument:
+`@EventPattern<string>('orders.placed')`. It is Nest's typing, and every transport's context hits it.
 
 :::
 

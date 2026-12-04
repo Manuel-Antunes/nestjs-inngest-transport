@@ -26,10 +26,23 @@ The trailing `.*` is accepted so that patterns written for a routing-key broker 
 exchanges, SNS filter policies on `orders.placed.<entity id>`) keep working unchanged when a service
 moves to Inngest.
 
-## Wildcards: your own resolver
+## Wildcards: say what they stand for
 
-A pattern like `orders.#` stands for a list only your application knows. Give the strategy a
-resolver that spells it out:
+A pattern like `orders.#` stands for a list only your application knows. Spell it out in the
+strategy's `patterns`, and the handler keeps a plain `@EventPattern('orders.#')`:
+
+```ts
+new InngestStrategy({
+  inngest,
+  httpAdapter,
+  patterns: {
+    'orders.#': { triggers: ['orders.placed', 'orders.paid', 'orders.shipped'] },
+  },
+});
+```
+
+When the list comes from somewhere else, give the strategy a resolver instead — a pattern's
+`triggers` in `patterns`, when it has them, win over it:
 
 ```ts
 import { InngestTriggers, type InngestTriggerResolver } from 'nestjs-inngest-transport';
@@ -60,10 +73,10 @@ So each event name is **claimed** by exactly one pattern — the most specific o
 3. then registration order.
 
 ```ts
-@InngestEventPattern('orders.#')      // gets orders.paid, orders.shipped
+@EventPattern<string>('orders.#')      // gets orders.paid, orders.shipped
 handleTheRest() {}
 
-@InngestEventPattern('orders.placed') // gets orders.placed — and only this handler runs for it
+@EventPattern<string>('orders.placed') // gets orders.placed — and only this handler runs for it
 handlePlaced() {}
 ```
 
@@ -77,7 +90,7 @@ trigger that handler.
   actually reacts to, one pattern each.
 - **Function ids are derived from the pattern** — `orders.placed.*` becomes `orders-placed`. Two
   patterns that derive the same id (or a pattern whose configured `id` collides) fail the start;
-  give one of them an id of its own with `@InngestEventPattern(pattern, { id: '…' })`.
+  give one of them an id of its own with `patterns: { [pattern]: { id: '…' } }`.
 
 :::caution Renaming a function id
 

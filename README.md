@@ -17,7 +17,7 @@
 ```ts
 @Controller()
 export class OrdersHandler {
-  @InngestEventPattern('orders.placed', { concurrency: { limit: 5 } })
+  @EventPattern<string>('orders.placed')
   async place(@Payload() order: Order, @Ctx() context: InngestContext) {
     const step = context.getStep();
     await step.run('reserve-stock', () => this.stock.reserve(order));
@@ -62,7 +62,15 @@ const inngest = new Inngest({ id: 'orders' });
 
 const app = await NestFactory.create(AppModule);
 app.connectMicroservice({
-  strategy: new InngestStrategy({ inngest, httpAdapter: app.getHttpAdapter() }),
+  strategy: new InngestStrategy({
+    inngest,
+    httpAdapter: app.getHttpAdapter(),
+    // what is Inngest-specific about a pattern lives here, not on the handler
+    patterns: {
+      'orders.placed': { concurrency: { limit: 5 } },
+      'orders.#': { triggers: ['orders.paid', 'orders.shipped'] },
+    },
+  }),
 });
 await app.startAllMicroservices(); // before listen()
 await app.listen(3000);
@@ -112,7 +120,7 @@ export class OrdersHandler {}
 | | |
 |---|---|
 | `InngestStrategy` | the server: one Inngest function per `@EventPattern`, mounted on Express or Fastify |
-| `@InngestEventPattern(pattern, config?)` | `@EventPattern` for this transport, with the function's configuration type-checked |
+| `patterns` (strategy option) | each `@EventPattern`'s function configuration and triggers, keyed by pattern |
 | `InngestClientProxy` | the client: `emit()` sends an Inngest event (`send()` is refused — events get no reply) |
 | `InngestRecordBuilder` | per-send options: idempotency key, timestamp/delay, sessions, `user` entries |
 | `InngestContext` | `@Ctx()`: the event, the step tools, the run id, the attempt, the batch |

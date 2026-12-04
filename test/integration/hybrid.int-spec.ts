@@ -20,7 +20,7 @@ class OtherTransport extends Server implements CustomTransportStrategy {
 }
 
 describe('a hybrid application with another transport beside Inngest', () => {
-  it('gives InngestEventPattern handlers to Inngest alone, and plain EventPattern ones to both', async () => {
+  it('gives handlers bound to INNGEST_TRANSPORT to Inngest alone, and unbound ones to both', async () => {
     const other = new OtherTransport();
     const orders = await OrdersApp.create({
       platform: 'express',

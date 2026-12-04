@@ -14,7 +14,7 @@ description: Inngest as a NestJS microservice transport.
 @Controller()
 @UseFilters(InngestExceptionFilter)
 export class OrdersHandler {
-  @InngestEventPattern('orders.placed', { concurrency: { limit: 5 } })
+  @EventPattern<string>('orders.placed')
   async place(@Payload() order: Order, @Ctx() context: InngestContext) {
     const step = context.getStep();
     await step.run('reserve-stock', () => this.stock.reserve(order));
@@ -45,7 +45,7 @@ concurrency, throttling, rate limiting, debouncing, idempotency, and a dashboard
 | `@Ctx()` → `InngestContext` | the event, the step tools, the run id, the attempt |
 | `ClientProxy.emit(pattern, data)` | `inngest.send({ name: pattern, data })` |
 | a handler that throws | a failed attempt, retried by Inngest |
-| `@InngestEventPattern(pattern, config)` | the function's configuration |
+| `patterns: { [pattern]: config }` on the strategy | the function's configuration and triggers |
 
 ## Two things that are different
 

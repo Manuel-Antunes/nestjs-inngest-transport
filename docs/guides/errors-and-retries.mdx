@@ -43,7 +43,7 @@ import { InngestExceptionFilter } from 'nestjs-inngest-transport';
 @Controller()
 @UseFilters(InngestExceptionFilter)
 export class OrdersHandler {
-  @InngestEventPattern('orders.refunded')
+  @EventPattern<string>('orders.refunded')
   refund(@Payload() order: Order) {
     if (order.total < 0) {
       throw new NonRetriableError('a refund cannot be negative'); // not retried
@@ -103,6 +103,6 @@ The run is marked **Failed** in Inngest, with the last error. To react to that i
 Inngest's `inngest/function.failed` system event with a handler of its own:
 
 ```ts
-@InngestEventPattern('inngest/function.failed')
+@EventPattern<string>('inngest/function.failed')
 failed(@Payload() failure: { function_id: string; error: { message: string } }) {}
 ```

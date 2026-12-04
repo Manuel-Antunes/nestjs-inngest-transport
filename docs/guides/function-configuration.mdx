@@ -11,25 +11,43 @@ and `onFailure`, which has no Nest handler to call — can be set for every func
 
 ## For one pattern
 
-As the second argument of `@InngestEventPattern`:
+In the strategy's `patterns`, keyed by the pattern as the controller declares it — the handler
+stays a plain `@EventPattern<string>('orders.paid')`:
 
 ```ts
-@InngestEventPattern('orders.paid', {
-  id: 'charge-order',
-  retries: 2,
-  concurrency: { limit: 1, key: 'event.data.customerId' },
-  timeouts: { finish: '5m' },
-})
-charge(@Payload() order: Order) {}
+new InngestStrategy({
+  inngest,
+  httpAdapter,
+  patterns: {
+    'orders.paid': {
+      id: 'charge-order',
+      retries: 2,
+      concurrency: { limit: 1, key: 'event.data.customerId' },
+      timeouts: { finish: '5m' },
+    },
+  },
+});
 ```
 
-or, with Nest's own decorator, in its extras under `inngest`:
+An entry can also carry the pattern's `triggers` — see
+[Patterns and triggers](./patterns-and-triggers.mdx).
+
+### On the handler, as an object pattern
+
+Nest takes an object as a pattern on any transport, so the configuration can also sit on the
+handler. Type it with `InngestPattern`: the handler is bound for `event`, and the rest is the
+function's configuration, `triggers` included.
 
 ```ts
-@EventPattern<string>('orders.paid', {
-  inngest: { id: 'charge-order', retries: 2 },
-} satisfies InngestPatternExtras)
+import type { InngestPattern } from 'nestjs-inngest-transport';
+
+@EventPattern<InngestPattern>({ event: 'orders.paid', id: 'charge-order', retries: 2 })
+charge(@Payload() order: Order, @Ctx() context: InngestContext) {}
 ```
+
+Prefer `patterns` on the strategy: it keeps the handlers free of Inngest, and it is the one place to
+read every function's configuration. When both are given for a pattern, the strategy's entry is
+merged over the object's.
 
 ## For every function
 
@@ -56,7 +74,8 @@ From weakest to strongest:
 1. the defaults — `id` derived from the pattern, `name: 'Handle <pattern>'`;
 2. the strategy's `retries`;
 3. the strategy's `functionConfig`;
-4. the pattern's own — `@InngestEventPattern(pattern, config)`.
+4. the handler's object pattern — `@EventPattern<InngestPattern>({ event, … })`;
+5. the strategy's `patterns[pattern]`.
 
 Each layer is merged over the one before, key by key.
 

@@ -8,7 +8,6 @@ import { InngestFunctions } from './inngest-functions';
 const functionsOver = (
   inngest: FakeInngest,
   options: Omit<InngestFunctionsOptions, 'inngest'> = {},
-  extras: Record<string, object> = {},
 ) => {
   const run = vi.fn().mockResolvedValue('ran');
   return {
@@ -17,7 +16,6 @@ const functionsOver = (
       { inngest: inngest.asClient(), ...options },
       run,
       new Logger('spec'),
-      (pattern) => extras[pattern],
     ),
   };
 };
@@ -60,19 +58,14 @@ describe('InngestFunctions', () => {
 
   it('layers the configuration: defaults, then the strategy, then the pattern', () => {
     const inngest = new FakeInngest();
-    const { functions } = functionsOver(
-      inngest,
-      {
-        retries: 7,
-        functionConfig: (pattern) =>
-          pattern === 'orders.placed'
-            ? { concurrency: { limit: 2 }, retries: 3 }
-            : undefined,
-      },
-      {
-        'orders.placed': { id: 'place-order', retries: 1 },
-      },
-    );
+    const { functions } = functionsOver(inngest, {
+      retries: 7,
+      functionConfig: (pattern) =>
+        pattern === 'orders.placed'
+          ? { concurrency: { limit: 2 }, retries: 3 }
+          : undefined,
+      patterns: { 'orders.placed': { id: 'place-order', retries: 1 } },
+    });
 
     functions.create(['orders.placed', 'orders.paid']);
 
@@ -91,17 +84,54 @@ describe('InngestFunctions', () => {
 
   it('never lets the configuration choose the triggers', () => {
     const inngest = new FakeInngest();
-    const { functions } = functionsOver(
-      inngest,
-      { functionConfig: { triggers: [{ event: 'x' }] } as never },
-      {},
-    );
+    const { functions } = functionsOver(inngest, {
+      functionConfig: { triggers: [{ event: 'x' }] } as never,
+    });
 
     functions.create(['orders.placed']);
 
     expect(inngest.created[0].config.triggers).toEqual([
       { event: 'orders.placed' },
     ]);
+  });
+
+  it("takes a pattern's triggers from its entry in patterns, over the resolver", () => {
+    const inngest = new FakeInngest();
+    const { functions } = functionsOver(inngest, {
+      triggers: () => ['from.resolver'],
+      patterns: { 'orders.#': { triggers: ['orders.paid', 'orders.shipped'] } },
+    });
+
+    functions.create(['orders.#', 'orders.placed']);
+
+    expect(inngest.created.map(({ config }) => config.triggers)).toEqual([
+      [{ event: 'orders.paid' }, { event: 'orders.shipped' }],
+      [{ event: 'from.resolver' }],
+    ]);
+  });
+
+  it("layers an object pattern's configuration under the strategy's patterns entry", () => {
+    const inngest = new FakeInngest();
+    const functions = new InngestFunctions(
+      {
+        inngest: inngest.asClient(),
+        patterns: { 'orders.#': { retries: 1 } },
+      },
+      vi.fn(),
+      new Logger('spec'),
+      (pattern) =>
+        pattern === 'orders.#'
+          ? { retries: 5, priority: { run: '1' }, triggers: ['orders.paid'] }
+          : undefined,
+    );
+
+    functions.create(['orders.#']);
+
+    expect(inngest.created[0].config).toMatchObject({
+      retries: 1,
+      priority: { run: '1' },
+      triggers: [{ event: 'orders.paid' }],
+    });
   });
 
   it('runs the handler bound for the pattern, with what Inngest brought', async () => {
@@ -174,13 +204,9 @@ describe('InngestFunctions', () => {
   });
 
   it('refuses two bindings that would create the same function id', () => {
-    const { functions } = functionsOver(
-      new FakeInngest(),
-      {},
-      {
-        'orders.paid': { id: 'orders-placed' },
-      },
-    );
+    const { functions } = functionsOver(new FakeInngest(), {
+      patterns: { 'orders.paid': { id: 'orders-placed' } },
+    });
 
     expect(() => functions.create(['orders.placed', 'orders.paid'])).toThrow(
       /'orders.placed' and 'orders.paid' would both create the Inngest function 'orders-placed'/,
