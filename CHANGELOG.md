@@ -6,6 +6,36 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
+### Changed
+
+- **Breaking:** handlers use Nest's plain `@EventPattern`; what is Inngest-specific about a pattern
+  is set on the strategy instead of on a decorator of this package's own.
+- **Breaking:** `@InngestEventPattern` and `InngestPatternExtras` are removed, and the
+  `@EventPattern(pattern, { inngest: config })` extras are no longer read. Move the configuration
+  to the strategy's `patterns` (or to an object pattern, below). To bind a handler to Inngest alone
+  in a hybrid application, use `@EventPattern(pattern, INNGEST_TRANSPORT)`.
+
+### Added
+
+- `patterns` on `InngestStrategy`: each pattern's function configuration, and the `triggers` a
+  wildcard pattern stands for, keyed by the pattern as the controller declares it.
+
+  ```ts
+  new InngestStrategy({
+    inngest,
+    patterns: {
+      'orders.paid': { id: 'charge-order', concurrency: { limit: 1 }, retries: 2 },
+      'orders.#': { triggers: ['orders.placed', 'orders.shipped'] },
+    },
+  });
+  ```
+
+- Object patterns, as other Nest transports take them, typed with the optional `InngestPattern`:
+  `@EventPattern<InngestPattern>({ event: 'orders.paid', retries: 2 })` binds the handler for
+  `event` and makes the rest its configuration. The strategy's `patterns` entry is merged over it.
+
 ## [0.1.1] - 2026-10-28
 
 ### Fixed
@@ -37,6 +67,7 @@ First public release.
 - `nestjs-inngest-transport/testing`: `FakeInngest`.
 - Refuses to start once the application is listening, where the functions would be unreachable.
 
-[Unreleased]: https://github.com/Manuel-Antunes/nestjs-inngest-transport/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Manuel-Antunes/nestjs-inngest-transport/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Manuel-Antunes/nestjs-inngest-transport/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Manuel-Antunes/nestjs-inngest-transport/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Manuel-Antunes/nestjs-inngest-transport/releases/tag/v0.1.0
